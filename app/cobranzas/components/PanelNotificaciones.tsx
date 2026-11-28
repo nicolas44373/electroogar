@@ -105,11 +105,11 @@ function fechaAStr(fecha: Date): string {
   return `${y}-${m}-${d}`
 }
 
-// Orden base: fecha de vencimiento, cliente, número de cuota (siempre el mismo resultado)
+// Orden base: cliente (alfabético), fecha de vencimiento, número de cuota (siempre el mismo resultado)
 function compararBase(a: NotificacionVencimiento, b: NotificacionVencimiento): number {
   return (
+    `${a.cliente_nombre} ${a.cliente_apellido ?? ''}`.trim().localeCompare(`${b.cliente_nombre} ${b.cliente_apellido ?? ''}`.trim(), 'es', { sensitivity: 'base' }) ||
     a.fecha_vencimiento.localeCompare(b.fecha_vencimiento) ||
-    `${a.cliente_nombre} ${a.cliente_apellido ?? ''}`.localeCompare(`${b.cliente_nombre} ${b.cliente_apellido ?? ''}`, 'es', { sensitivity: 'base' }) ||
     a.numero_cuota - b.numero_cuota ||
     a.id.localeCompare(b.id)
   )
