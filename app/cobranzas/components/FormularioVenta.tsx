@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import EmojiImagen from '@/app/components/ui/EmojiImagen'
 import { supabase } from '@/app/lib/supabase'
-import { fechaLocalISO } from '@/app/lib/fechas'
+import { fechasDeCuotas } from '@/app/lib/cuotas'
 import { Producto } from '@/app/lib/types/cobranzas'
 import ComprobanteTransaccion from './Comprobantetransaccion'
 import ComprobanteCompra from './ComprobanteCompra'
@@ -173,30 +173,10 @@ export default function FormularioVenta({
       if (transData) {
         const pagosACrear: any[] = []
         const cuotasParaComprobante: any[] = []
-        // Fecha local (no UTC) para que no se corra un día según la hora
-        const [anioInicio, mesInicio, diaInicio] = formVenta.fecha_inicio.split('-').map(Number)
-        const fechaInicio = new Date(anioInicio, mesInicio - 1, diaInicio)
+        const fechas = fechasDeCuotas(formVenta.fecha_inicio, formVenta.tipo_pago, parseInt(formVenta.numero_cuotas))
 
-        for (let i = 1; i <= parseInt(formVenta.numero_cuotas); i++) {
-          const fechaVencimiento = new Date(fechaInicio)
-
-          // La primera cuota vence el mismo día, las siguientes según el tipo de pago
-          if (i !== 1) {
-            if (formVenta.tipo_pago === 'semanal') {
-              fechaVencimiento.setDate(fechaVencimiento.getDate() + 7 * (i - 1))
-            } else if (formVenta.tipo_pago === 'quincenal') {
-              fechaVencimiento.setDate(fechaVencimiento.getDate() + 15 * (i - 1))
-            } else if (formVenta.tipo_pago === 'mensual') {
-              // Mantener el mismo día del mes; si el mes es más corto, usar su último día
-              // (ej: 31/01 → 28/02, no 03/03)
-              const ultimoDia = new Date(anioInicio, mesInicio - 1 + i, 0).getDate()
-              fechaVencimiento.setDate(1)
-              fechaVencimiento.setMonth(fechaVencimiento.getMonth() + (i - 1))
-              fechaVencimiento.setDate(Math.min(diaInicio, ultimoDia))
-            }
-          }
-
-          const fechaVencimientoStr = fechaLocalISO(fechaVencimiento)
+        for (let i = 1; i <= fechas.length; i++) {
+          const fechaVencimientoStr = fechas[i - 1]
 
           pagosACrear.push({
             transaccion_id: transData.id,

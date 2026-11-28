@@ -2,6 +2,7 @@ import './globals.css'
 import { Inter } from 'next/font/google'
 import { AuthProvider } from './components/AuthProvider'
 import NavigationBar from './components/NavigationBar'
+import Asistente from './components/Asistente'
 
 const inter = Inter({ subsets: ['latin'], variable: '--font-inter', display: 'swap' })
 
@@ -32,6 +33,7 @@ export default function RootLayout({
           <main>
             {children}
           </main>
+          <Asistente />
         </AuthProvider>
       </body>
     </html>
