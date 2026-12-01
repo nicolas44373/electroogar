@@ -55,7 +55,7 @@ interface NotaDescripcion {
 interface PanelNotificacionesProps {
   onActualizar: () => void
   onVerCuentaCliente?: (clienteId: string) => void
-  // Vista del cobrador: solo cuotas vencidas y de hoy, y solo cobrar / reprogramar
+  // Vista del cobrador: solo cuotas vencidas y de hoy; cobrar, reprogramar y WhatsApp "¿A qué hora paso?"
   modoCobrador?: boolean
 }
 
@@ -876,7 +876,7 @@ export default function PanelNotificaciones({ onActualizar, onVerCuentaCliente: 
                     <span className="whitespace-nowrap">Registrar pago</span>
                   </button>
 
-                  {!modoCobrador && telefonoWhatsApp(notif.cliente_telefono) && (
+                  {telefonoWhatsApp(notif.cliente_telefono) && (
                     <button onClick={() => preguntarHorario(notif)}
                       className="inline-flex items-center justify-center w-11 h-11 rounded-lg bg-[#16A34A] text-white shadow-e1 hover:bg-[#15803D] transition-colors flex-shrink-0"
                       title="WhatsApp: «Hola, ¿cómo estás? ¿A qué hora paso hoy?»"
