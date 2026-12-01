@@ -55,6 +55,8 @@ interface NotaDescripcion {
 interface PanelNotificacionesProps {
   onActualizar: () => void
   onVerCuentaCliente?: (clienteId: string) => void
+  // Vista del cobrador: solo cuotas vencidas y de hoy, y solo cobrar / reprogramar
+  modoCobrador?: boolean
 }
 
 // ─── Helpers puros (fuera del componente, no se recrean) ──────────────────────
@@ -123,7 +125,8 @@ interface ProcesadoInfo {
 
 // ─── Componente ───────────────────────────────────────────────────────────────
 
-export default function PanelNotificaciones({ onActualizar, onVerCuentaCliente }: PanelNotificacionesProps) {
+export default function PanelNotificaciones({ onActualizar, onVerCuentaCliente: verCuentaProp, modoCobrador = false }: PanelNotificacionesProps) {
+  const onVerCuentaCliente = modoCobrador ? undefined : verCuentaProp
 
   // — Estado general —
   const [notificacionesDetalladas, setNotificacionesDetalladas] = useState<NotificacionVencimiento[]>([])
@@ -176,7 +179,7 @@ export default function PanelNotificaciones({ onActualizar, onVerCuentaCliente }
       let from = 0
 
       while (true) {
-        const { data: page, error } = await supabase
+        let consulta = supabase
           .from('pagos')
           .select(`
             id, transaccion_id, fecha_vencimiento, numero_cuota,
@@ -190,6 +193,9 @@ export default function PanelNotificaciones({ onActualizar, onVerCuentaCliente }
             )
           `)
           .in('estado', ['pendiente', 'parcial', 'reprogramado'])
+        // El cobrador solo trae lo vencido y lo de hoy (nada a futuro)
+        if (modoCobrador) consulta = consulta.lte('fecha_vencimiento', hoyISO())
+        const { data: page, error } = await consulta
           .order('fecha_vencimiento', { ascending: true })
           .range(from, from + PAGE_SIZE - 1)
 
@@ -233,7 +239,7 @@ export default function PanelNotificaciones({ onActualizar, onVerCuentaCliente }
       })
 
       // 5) Mapear a NotificacionVencimiento
-      const notificacionesMapeadas: NotificacionVencimiento[] = pagosNormalizados.map((pago: any) => {
+      const todasMapeadas: NotificacionVencimiento[] = pagosNormalizados.map((pago: any) => {
         const dias = calcularDiasVencimiento(pago.fecha_vencimiento)
         const tipo: NotificacionVencimiento['tipo'] =
           dias < 0 ? 'vencido' : dias === 0 ? 'hoy' : 'por_vencer'
@@ -267,6 +273,9 @@ export default function PanelNotificaciones({ onActualizar, onVerCuentaCliente }
           transaccion_descripcion: transaccion.descripcion ?? undefined,
         }
       })
+      const notificacionesMapeadas = modoCobrador
+        ? todasMapeadas.filter((n) => n.tipo !== 'por_vencer')
+        : todasMapeadas
 
       // Las cuotas nuevas se agregan al final en el orden base; las existentes no se mueven
       const posiciones = posicionesRef.current
@@ -281,7 +290,7 @@ export default function PanelNotificaciones({ onActualizar, onVerCuentaCliente }
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [modoCobrador])
 
   // ─── Carga inicial ────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -600,7 +609,9 @@ export default function PanelNotificaciones({ onActualizar, onVerCuentaCliente }
               <span className="emoji" aria-hidden="true">🔔</span>
               Vencimientos
             </h2>
-            <p className="text-xs text-muted mt-0.5">Cuotas vencidas, que vencen hoy y próximas a vencer.</p>
+            <p className="text-xs text-muted mt-0.5">
+              {modoCobrador ? 'Cuotas vencidas y que vencen hoy.' : 'Cuotas vencidas, que vencen hoy y próximas a vencer.'}
+            </p>
           </div>
           <button
             onClick={async () => {
@@ -619,7 +630,7 @@ export default function PanelNotificaciones({ onActualizar, onVerCuentaCliente }
         </div>
 
         {/* Tarjetas de estadísticas */}
-        <dl className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
+        <dl className={`grid grid-cols-2 gap-3 mb-5 ${modoCobrador ? '' : 'lg:grid-cols-4'}`}>
           <div className="rounded-lg p-3 md:p-4 bg-danger-soft border-l-4 border-danger">
             <dt className="text-xs font-medium text-danger-text flex items-center gap-1.5">
               <span className="emoji" aria-hidden="true">🚨</span> Vencidas
@@ -636,6 +647,7 @@ export default function PanelNotificaciones({ onActualizar, onVerCuentaCliente }
             <dd className="text-xs font-medium text-warning-text num">{formatearMoneda(estadisticas.montoHoy)}</dd>
           </div>
 
+          {!modoCobrador && (<>
           <div className="rounded-lg p-3 md:p-4 bg-surface-2 border-l-4 border-warning/50">
             <dt className="text-xs font-medium text-muted flex items-center gap-1.5">
               <span className="emoji" aria-hidden="true">📅</span> Por vencer
@@ -651,6 +663,7 @@ export default function PanelNotificaciones({ onActualizar, onVerCuentaCliente }
             <dd className="text-lg font-bold text-fg num mt-1 truncate">{formatearMoneda(estadisticas.montoTotal)}</dd>
             <dd className="text-xs text-muted num">{notificacionesDetalladas.length} cuotas</dd>
           </div>
+          </>)}
         </dl>
 
         {/* Filtros */}
@@ -660,7 +673,7 @@ export default function PanelNotificaciones({ onActualizar, onVerCuentaCliente }
             { key: 'vencido',    label: 'Vencidas',      count: estadisticas.vencidos },
             { key: 'hoy',        label: 'Vencen hoy',    count: estadisticas.hoy },
             { key: 'calendario', label: 'Calendario',    count: null },
-          ].map(f => (
+          ].filter(f => !modoCobrador || f.key !== 'calendario').map(f => (
             <button
               key={f.key}
               onClick={() => { setFiltroTipo(f.key as any); if (f.key === 'calendario') setFechaSeleccionada(null) }}
@@ -863,7 +876,7 @@ export default function PanelNotificaciones({ onActualizar, onVerCuentaCliente }
                     <span className="whitespace-nowrap">Registrar pago</span>
                   </button>
 
-                  {telefonoWhatsApp(notif.cliente_telefono) && (
+                  {!modoCobrador && telefonoWhatsApp(notif.cliente_telefono) && (
                     <button onClick={() => preguntarHorario(notif)}
                       className="inline-flex items-center justify-center w-11 h-11 rounded-lg bg-[#16A34A] text-white shadow-e1 hover:bg-[#15803D] transition-colors flex-shrink-0"
                       title="WhatsApp: «Hola, ¿cómo estás? ¿A qué hora paso hoy?»"
@@ -885,6 +898,7 @@ export default function PanelNotificaciones({ onActualizar, onVerCuentaCliente }
                     </button>
                   )}
 
+                  {!modoCobrador && (
                   <div className="flex items-center gap-1">
                     {telefonoWhatsApp(notif.cliente_telefono) && (
                       <button onClick={() => enviarRecordatorio(notif, 'whatsapp')}
@@ -905,12 +919,13 @@ export default function PanelNotificaciones({ onActualizar, onVerCuentaCliente }
                       {mostrarContacto === notif.id ? 'Ocultar detalle' : 'Ver detalle'}
                     </button>
                   </div>
+                  )}
                 </div>
                 )}
               </div>
 
               {/* Panel "Más Info" */}
-              {mostrarContacto === notif.id && (
+              {!modoCobrador && mostrarContacto === notif.id && (
                 <div className="mt-4 pt-4 border-t border-line space-y-4">
                   <h4 className="text-sm font-semibold text-fg">Detalle de la operación</h4>
 

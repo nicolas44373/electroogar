@@ -1,9 +1,22 @@
 'use client'
 import { createContext, useContext, useState, useEffect, ReactNode } from 'react'
+import dynamic from 'next/dynamic'
 import { Zap, Lock, User, Eye, EyeOff, LogIn, ShieldCheck, XCircle } from 'lucide-react'
+
+// Solo se descarga cuando entra el cobrador
+const VistaCobrador = dynamic(() => import('./VistaCobrador'), { ssr: false })
+
+export type Rol = 'admin' | 'cobrador'
+
+// admin: ve toda la app. cobrador: solo vencidas y de hoy, cobrar y reprogramar.
+const USUARIOS: Record<string, { clave: string; rol: Rol }> = {
+  electro:  { clave: '270306', rol: 'admin' },
+  cobrador: { clave: '132465', rol: 'cobrador' },
+}
 
 interface AuthContextType {
   isAuthenticated: boolean
+  rol: Rol
   login: (username: string, password: string) => boolean
   logout: () => void
 }
@@ -12,6 +25,7 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined)
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [isAuthenticated, setIsAuthenticated] = useState(false)
+  const [rol, setRol] = useState<Rol>('admin')
   const [isLoading, setIsLoading] = useState(true)
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
@@ -24,6 +38,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const authStatus = sessionStorage.getItem('isAuthenticated')
     if (authStatus === 'true') {
       setIsAuthenticated(true)
+      setRol(sessionStorage.getItem('rol') === 'cobrador' ? 'cobrador' : 'admin')
     }
     setIsLoading(false)
   }, [])
@@ -33,9 +48,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setIsAnimating(true)
     
     setTimeout(() => {
-      if (user === 'electro' && pass === '270306') {
+      // El usuario no distingue mayúsculas (el celular suele poner la primera en mayúscula)
+      const cuenta = USUARIOS[user.trim().toLowerCase()]
+      if (cuenta && pass === cuenta.clave) {
+        setRol(cuenta.rol)
         setIsAuthenticated(true)
         sessionStorage.setItem('isAuthenticated', 'true')
+        sessionStorage.setItem('rol', cuenta.rol)
         setIsAnimating(false)
         return true
       } else {
@@ -50,7 +69,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = () => {
     setIsAuthenticated(false)
+    setRol('admin')
     sessionStorage.removeItem('isAuthenticated')
+    sessionStorage.removeItem('rol')
+    // La conversación del asistente no debe quedar para el próximo que entre
+    sessionStorage.removeItem('asistente-conversacion-v1')
   }
 
   const handleLoginSubmit = (e: React.FormEvent) => {
@@ -112,6 +135,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                       placeholder="Tu usuario"
                       required
                       autoFocus
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      autoComplete="username"
                       disabled={isAnimating}
                     />
                   </div>
@@ -189,10 +215,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     )
   }
 
-  // Si está autenticado, renderizar el contenido completo
+  // El cobrador ve únicamente su pantalla, en cualquier dirección que abra
+  // (no se renderiza el menú, las demás páginas ni el asistente)
   return (
-    <AuthContext.Provider value={{ isAuthenticated, login, logout }}>
-      {children}
+    <AuthContext.Provider value={{ isAuthenticated, rol, login, logout }}>
+      {rol === 'cobrador' ? <VistaCobrador onLogout={logout} /> : children}
     </AuthContext.Provider>
   )
 }
